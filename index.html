@@ -1,0 +1,419 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Device Storage Analyzer</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: Arial, sans-serif;
+  background: #101827;
+  color: #fff;
+}
+
+.container {
+  max-width: 750px;
+  margin: auto;
+}
+
+h1 {
+  font-size: 25px;
+}
+
+.subtitle {
+  color: #9ca3af;
+  line-height: 1.6;
+}
+
+.card {
+  background: #1e293b;
+  padding: 18px;
+  border-radius: 12px;
+  margin: 14px 0;
+}
+
+.label {
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.value {
+  font-size: 26px;
+  font-weight: bold;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.progress {
+  background: #334155;
+  height: 13px;
+  border-radius: 20px;
+  overflow: hidden;
+  margin-top: 12px;
+}
+
+.bar {
+  height: 100%;
+  width: 0%;
+  background: #22c55e;
+}
+
+button {
+  border: 0;
+  border-radius: 9px;
+  padding: 14px 18px;
+  background: #2563eb;
+  color: white;
+  font-size: 15px;
+  cursor: pointer;
+  width: 100%;
+  margin-top: 10px;
+}
+
+button:disabled {
+  opacity: .5;
+}
+
+.status {
+  padding: 12px;
+  border-radius: 8px;
+  background: #334155;
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.green { color: #4ade80; }
+.red { color: #f87171; }
+.yellow { color: #facc15; }
+
+small {
+  color: #94a3b8;
+  line-height: 1.6;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>Device Storage Analyzer</h1>
+
+<p class="subtitle">
+Check your device's browser storage capacity,
+IndexedDB, persistent storage and available device information.
+</p>
+
+<div class="card">
+  <div class="label">Estimated browser storage quota</div>
+  <div class="value green" id="quota">Checking...</div>
+  <small>Maximum estimated origin storage, not total physical disk capacity.</small>
+</div>
+
+<div class="grid">
+
+  <div class="card">
+    <div class="label">Currently Used</div>
+    <div class="value" id="used">--</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Remaining Quota</div>
+    <div class="value green" id="available">--</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Usage Percentage</div>
+    <div class="value" id="percentage">--</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Device RAM</div>
+    <div class="value" id="ram">--</div>
+  </div>
+
+</div>
+
+<div class="card">
+  <div class="label">Browser storage usage</div>
+  <div class="progress">
+    <div class="bar" id="bar"></div>
+  </div>
+  <p id="usageText">Waiting for data...</p>
+</div>
+
+<div class="card">
+  <h3>Storage Capabilities</h3>
+  <div id="capabilities">Checking...</div>
+</div>
+
+<div class="card">
+  <h3>Device Information</h3>
+  <div id="deviceInfo"></div>
+</div>
+
+<div class="card">
+  <h3>Persistent Storage</h3>
+  <div id="persistent">Checking...</div>
+  <button onclick="requestPersistence()">
+    Request Persistent Storage
+  </button>
+</div>
+
+<div class="card">
+  <h3>IndexedDB Test</h3>
+  <div id="dbStatus">Not tested</div>
+  <button onclick="testIndexedDB()">
+    Test IndexedDB Read / Write
+  </button>
+</div>
+
+<div class="card">
+  <h3>OPFS Test</h3>
+  <div id="opfsStatus">Not tested</div>
+  <button onclick="testOPFS()">
+    Test File Storage
+  </button>
+</div>
+
+<button onclick="refreshData()">Refresh Device Information</button>
+
+<p class="subtitle">
+Note: Browser quota is not the same as total device disk capacity.
+Actual available storage may be lower. This page does not upload
+your data anywhere.
+</p>
+
+</div>
+
+<script>
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+
+function formatBytes(bytes) {
+  if (bytes === undefined || bytes === null) return "Unknown";
+
+  if (bytes >= GB) return (bytes / GB).toFixed(2) + " GB";
+
+  if (bytes >= MB) return (bytes / MB).toFixed(2) + " MB";
+
+  return bytes.toFixed(0) + " Bytes";
+}
+
+async function refreshData() {
+  try {
+    if (!navigator.storage ||
+        !navigator.storage.estimate) {
+      throw new Error("Storage API unavailable");
+    }
+
+    const estimate = await navigator.storage.estimate();
+
+    const usage = estimate.usage || 0;
+    const quota = estimate.quota || 0;
+    const remaining = Math.max(0, quota - usage);
+
+    const percentage = quota
+      ? (usage / quota) * 100
+      : 0;
+
+    document.getElementById("quota").textContent =
+      formatBytes(quota);
+
+    document.getElementById("used").textContent =
+      formatBytes(usage);
+
+    document.getElementById("available").textContent =
+      formatBytes(remaining);
+
+    document.getElementById("percentage").textContent =
+      percentage.toFixed(2) + "%";
+
+    document.getElementById("bar").style.width =
+      Math.min(100, percentage) + "%";
+
+    document.getElementById("usageText").textContent =
+      formatBytes(usage) + " used out of " +
+      formatBytes(quota);
+
+    document.getElementById("ram").textContent =
+      navigator.deviceMemory
+        ? navigator.deviceMemory + " GB"
+        : "Not exposed";
+
+  } catch (error) {
+    document.getElementById("quota").textContent =
+      "Unavailable: " + error.message;
+  }
+
+  const capabilities = [
+    ["IndexedDB", !!window.indexedDB],
+    ["Storage Estimate API",
+      !!navigator.storage?.estimate],
+    ["Persistent Storage API",
+      !!navigator.storage?.persist],
+    ["OPFS",
+      !!navigator.storage?.getDirectory],
+    ["File System Access API",
+      !!window.showDirectoryPicker],
+    ["Service Workers",
+      "serviceWorker" in navigator]
+  ];
+
+  document.getElementById("capabilities").innerHTML =
+    capabilities.map(([name, supported]) =>
+      `<div class="status">
+        ${name}:
+        <strong class="${supported ? "green" : "red"}">
+          ${supported ? "Available" : "Unavailable"}
+        </strong>
+      </div>`
+    ).join("");
+
+  document.getElementById("deviceInfo").innerHTML = `
+    <div class="status">Platform: ${escapeHTML(navigator.platform || "Unknown")}</div>
+    <div class="status">User Agent: ${escapeHTML(navigator.userAgent)}</div>
+    <div class="status">Online: ${navigator.onLine ? "Yes" : "No"}</div>
+    <div class="status">Screen: ${screen.width} × ${screen.height}</div>
+    <div class="status">Secure Context: ${window.isSecureContext ? "Yes" : "No"}</div>
+  `;
+
+  if (navigator.storage?.persisted) {
+    const persistent = await navigator.storage.persisted();
+
+    document.getElementById("persistent").innerHTML =
+      persistent
+        ? '<span class="green">Persistent storage granted</span>'
+        : '<span class="yellow">Persistent storage not granted</span>';
+  } else {
+    document.getElementById("persistent").textContent =
+      "Not supported";
+  }
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+async function requestPersistence() {
+  try {
+    if (!navigator.storage?.persist) {
+      alert("Persistent storage API unavailable");
+      return;
+    }
+
+    const granted = await navigator.storage.persist();
+
+    document.getElementById("persistent").innerHTML =
+      granted
+        ? '<span class="green">Persistent storage granted!</span>'
+        : '<span class="yellow">Browser did not grant persistence.</span>';
+
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function testIndexedDB() {
+  const output = document.getElementById("dbStatus");
+
+  try {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("DeviceStorageTest", 1);
+
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore("test");
+      };
+
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+
+    const result = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("test", "readwrite");
+
+      transaction.objectStore("test").put(
+        {
+          message: "IndexedDB read/write successful",
+          date: new Date().toISOString()
+        },
+        "test-record"
+      );
+
+      transaction.oncomplete = () => resolve(true);
+      transaction.onerror = () => reject(transaction.error);
+    });
+
+    output.innerHTML =
+      '<span class="green">IndexedDB write successful!</span>';
+
+    db.close();
+
+  } catch (error) {
+    output.innerHTML =
+      '<span class="red">Error: ' +
+      escapeHTML(error.message) + '</span>';
+  }
+}
+
+async function testOPFS() {
+  const output = document.getElementById("opfsStatus");
+
+  try {
+    if (!navigator.storage?.getDirectory) {
+      throw new Error("OPFS not supported");
+    }
+
+    const root = await navigator.storage.getDirectory();
+
+    const fileHandle = await root.getFileHandle(
+      "storage-test.txt",
+      { create: true }
+    );
+
+    const writable = await fileHandle.createWritable();
+
+    await writable.write("OPFS read/write test successful");
+
+    await writable.close();
+
+    const file = await fileHandle.getFile();
+
+    const content = await file.text();
+
+    output.innerHTML =
+      content === "OPFS read/write test successful"
+        ? '<span class="green">OPFS write and read successful!</span>'
+        : '<span class="red">Verification failed</span>';
+
+  } catch (error) {
+    output.innerHTML =
+      '<span class="red">' +
+      escapeHTML(error.message) + '</span>';
+  }
+}
+
+refreshData();
+</script>
+
+</body>
+</html>
